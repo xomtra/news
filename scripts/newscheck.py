@@ -44,8 +44,22 @@ def client_keys(keys_py: Path) -> dict[str, str]:
     for node in ast.parse(keys_py.read_text(encoding="utf-8")).body:
         target = getattr(node, "target", None) or (getattr(node, "targets", None) or [None])[0]
         if getattr(target, "id", None) == "PINNED_KEYS":
-            value = ast.literal_eval(node.value)
-            if not isinstance(value, dict):
+            expr = node.value
+            # The client wraps the literal read-only: MappingProxyType({...}).
+            if (
+                isinstance(expr, ast.Call)
+                and getattr(expr.func, "id", None) == "MappingProxyType"
+                and len(expr.args) == 1
+                and not expr.keywords
+            ):
+                expr = expr.args[0]
+            if not isinstance(expr, ast.Dict):
+                break
+            try:
+                value = ast.literal_eval(expr)
+            except ValueError as exc:
+                raise NewsError(f"{keys_py}: PINNED_KEYS is not a literal dict") from exc
+            if not all(isinstance(k, str) and isinstance(v, str) for k, v in value.items()):
                 break
             return value
     raise NewsError(f"{keys_py}: no PINNED_KEYS dict")

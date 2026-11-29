@@ -31,7 +31,11 @@ def main() -> int:
     now = datetime.now(timezone.utc)
 
     keys = c.pinned_keys()
-    if args.client_keys is not None:
+    if args.client_keys is not None and not keys:
+        # Before keys/ is filled (PR "pin keys") nothing can be signed: a signed file
+        # without keys is refused below, so there is nothing to compare yet.
+        print("::warning::keys/ is empty: no comparison with the client, no signed file allowed")
+    elif args.client_keys is not None:
         client = c.client_keys(args.client_keys)
         ours = {name: line for name, (_, line) in keys.items()}
         if client != ours:
