@@ -1,0 +1,16 @@
+{
+  "name": "xomtra-news",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --import ./test/register.js --test test/*.test.js",
+    "check": "node scripts/check-worker.js"
+  },
+  "devDependencies": {
+    "wrangler": "4.167.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

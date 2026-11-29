@@ -1,0 +1,37 @@
+// Worker xomtra-news (ADR 075 §8), deployed only by .github/workflows/deploy.yml.
+// Privacy settings below are part of the design: do not turn logs on (SECURITY.md).
+{
+  "name": "xomtra-news",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "routes": [{ "pattern": "news.xomtra.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // No Workers Logs, no traces, no Logpush.
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
+  "logpush": false,
+  // The signed file and its signature. The Worker runs first for every request and
+  // answers only the two known paths.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "analytics_engine_datasets": [{ "binding": "NEWS_COUNTS", "dataset": "xomtra_news" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xomtra-news",
+      // Set by the deploy workflow from the environment variable D1_DATABASE_ID.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // In-memory per location, keyed by the client IP; nothing is stored.
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "7501", "simple": { "limit": 10, "period": 60 } }],
+  "triggers": { "crons": ["15 0 * * *"] },
+  "rules": [{ "type": "Text", "globs": ["**/*.txt"], "fallthrough": true }]
+  // Secrets (wrangler secret put): CF_ACCOUNT_ID, WAE_API_TOKEN (Account Analytics Read).
+}

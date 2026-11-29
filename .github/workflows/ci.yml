@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Everything is read-only unless a job asks for more.
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  worker:
+    name: worker
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --version
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: Privacy check (no logs, no IP, one data point)
+        run: npm run check
+      - name: Build without deploying
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"

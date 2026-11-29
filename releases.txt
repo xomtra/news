@@ -1,0 +1,5 @@
+# Released versions of xomtra, one per line (ADR 075 §8). A version that is not listed
+# is counted as "other". Add each release here; news-build takes `latest` from this list.
+0.10.0
+0.11.0
+0.12.0-rc.1
