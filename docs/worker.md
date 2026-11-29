@@ -12,7 +12,6 @@ described in the section at the end and runs only through GitHub Actions.
 | any other path, any query string | 404 |
 | other methods | 405 |
 | file not published yet | 503 |
-| more than 10 requests a minute from one IP | 429 |
 
 Responses carry only the Worker's own headers (`Cache-Control: no-store`, `nosniff`, a
 `default-src 'none'` CSP): no `ETag`, `Last-Modified` or cookie, so the client has no
@@ -27,12 +26,14 @@ A download is counted only when all of these hold: method `GET`, path
 ^xomtra/\d+\.\d+\.\d+(-[0-9A-Za-z.]+)? \((addon|compose|compose-light)\)$
 ```
 
-and the file is served with 200. A version missing from `releases.txt` is counted as
-`other`. The Worker then writes one data point to Workers Analytics Engine (dataset
-`xomtra_news`): blob 1 version, blob 2 edition, double 1 = `1`. Nothing else: no IP
-address, ASN, country, colo, other headers or the `cf` object. CI enforces this with
-`npm run check` (no `console`, request headers only the three above one by one, no
-outgoing `fetch` on the request path, the data point only from `countable()`).
+the file is served with 200 and the IP has made at most 10 such requests in the last
+minute (over the limit the file is still served, just not counted). A version missing
+from `releases.txt` is counted as `other`. The Worker then writes one data point to
+Workers Analytics Engine (dataset `xomtra_news`): blob 1 version, blob 2 edition,
+double 1 = `1`. Nothing else: no IP address, ASN, country, colo, other headers or the
+`cf` object. CI enforces this with `npm run check` (no `console`, request headers only
+the three above one by one, no outgoing `fetch` on the request path, the data point
+only from `countable()`).
 
 The cron at 00:15 UTC sums the last 30 complete UTC days per day, version and edition
 in one query (`SUM(_sample_interval * double1)`) and upserts them into the D1 table
