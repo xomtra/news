@@ -6,9 +6,12 @@
 // - No console.* at all; observability and Logpush are off in wrangler.jsonc.
 // - Analytics Engine gets exactly two blobs (version, edition) and one double (1).
 //   Never the IP address, the cf object, other headers or the URL.
-// - The client IP is used only as the in-memory key of the rate limiter.
-import RELEASES from "../releases.txt";
+// - The client IP is used only as the in-memory key of the rate limiter, and only for
+//   requests that would be counted.
+import { KNOWN, releases } from "./releases.js";
 import { rollup } from "./rollup.js";
+
+export { releases };
 
 export const FEED = "/v1/feed.json";
 export const SIGNATURE = "/v1/feed.json.minisig";
@@ -20,17 +23,6 @@ const TYPES = {
   [FEED]: "application/json; charset=utf-8",
   [SIGNATURE]: "text/plain; charset=utf-8",
 };
-
-/** Versions listed in releases.txt; anything else is counted as "other". */
-export function releases(text = RELEASES) {
-  return new Set(
-    text
-      .split("\n")
-      .map((line) => line.replace(/#.*/, "").trim())
-      .filter(Boolean),
-  );
-}
-const KNOWN = releases();
 
 /** The (version, edition) to count, or null when the request must not be counted. */
 export function countable(request, known = KNOWN) {
@@ -59,8 +51,8 @@ function security() {
   };
 }
 
-/** Within the limit, or the limiter is not bound (tests, local dev). Fails open: the
- * file is public and signed, a limiter outage must not take it down. */
+/** May this request be counted? Within the limit, or the limiter is not bound (tests,
+ * local dev) or fails: the count is an estimate, the limit only makes inflating it harder. */
 async function withinLimit(request, env) {
   if (!env.RATE_LIMITER) return true;
   const ip = request.headers.get("CF-Connecting-IP");
@@ -80,9 +72,6 @@ export async function handleFetch(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return plain(405, "Method not allowed", { Allow: "GET, HEAD" });
   }
-  if (!(await withinLimit(request, env))) {
-    return plain(429, "Too many requests", { "Retry-After": "60" });
-  }
   // A fresh request without the client's headers: no conditional requests, no ranges.
   const asset = await env.ASSETS.fetch(new Request(new URL(url.pathname, url.origin)));
   if (asset.status !== 200) return plain(503, "News not published yet");
@@ -94,7 +83,9 @@ export async function handleFetch(request, env) {
   });
   if (url.pathname === FEED) {
     const point = countable(request);
-    if (point && env.NEWS_COUNTS) {
+    // Over the rate limit the file is still served, only not counted (MD 2026-11-29):
+    // many installations behind one NAT must not lose their news.
+    if (point && env.NEWS_COUNTS && (await withinLimit(request, env))) {
       try {
         env.NEWS_COUNTS.writeDataPoint({ blobs: [point.version, point.edition], doubles: [1] });
       } catch {
