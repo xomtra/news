@@ -81,7 +81,13 @@ Repository settings (maintainer, once):
   this account and zone only) and `CLOUDFLARE_ACCOUNT_ID`, its variable
   `D1_DATABASE_ID`. Nothing else in the repository has Cloudflare credentials.
   Give the token an expiry date (one year at most) and renew it before then.
+- Ruleset `protect-main` on `main`: pull request with 1 approval, Code Owners,
+  approval of the most recent push, squash merge only, no force push or deletion, and
+  the required status checks `worker` (workflow CI) and `verify` (workflow News), both
+  from GitHub Actions. No other checks: the upgrade checks of xomtra do not exist here.
+  A pull request reports only the checks of the workflows it contains (#2 none, #3 no
+  `verify`), so require `worker` after #2 is merged and `verify` after #3 is.
 
-This token is the only thing that could bring back logs, run `wrangler tail` or deploy
-other Worker code. The required reviewer and "`main` only" on `production` therefore
-protect the privacy promise of ADR 075 §8, not only the integrity of the file.
+The Cloudflare token is the only thing that could bring back logs, run `wrangler tail`
+or deploy other Worker code. The required reviewer and "`main` only" on `production`
+therefore protect the privacy promise of ADR 075 §8, not only the integrity of the file.
