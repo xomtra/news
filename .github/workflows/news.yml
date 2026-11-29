@@ -1,11 +1,14 @@
 name: News
 
-# Checks the news sources. CI never signs: it has no private key and must never get one
-# (SECURITY.md, ADR 075 §4).
+# Verifies the signed news file and renders a preview. CI never signs: it has no
+# private key and must never get one (SECURITY.md, ADR 075 §4).
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # Daily: fail early when the file expires within 4 days (the maintainer signs weekly).
+    - cron: "30 6 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -24,7 +27,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # The client's pinned keys: keys/ here must be the same (keys/README.md).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: xomtra/xomtra
+          path: client
+          persist-credentials: false
+          sparse-checkout: packages/hacore/src/hacore/news
+      - name: Install minisign
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends minisign
       - name: Tests of the scripts
         run: python3 -m unittest discover -s test -p "test_*.py"
-      - name: Sources build
-        run: python3 scripts/news-build --seq 1 > /dev/null
+      - name: Base file (seq must grow)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git show "$BASE:public/v1/feed.json" > "$RUNNER_TEMP/base-feed.json" || rm -f "$RUNNER_TEMP/base-feed.json"
+      - name: Verify
+        env:
+          WITHIN: ${{ github.event_name == 'schedule' && '4' || '' }}
+        run: |
+          args=(--client-keys client/packages/hacore/src/hacore/news/keys.py --preview preview)
+          [ -f "$RUNNER_TEMP/base-feed.json" ] && args+=(--base-feed "$RUNNER_TEMP/base-feed.json")
+          [ -n "$WITHIN" ] && args+=(--fail-within-days "$WITHIN")
+          python3 scripts/news-verify "${args[@]}"
+      - name: Preview
+        if: hashFiles('preview/index.html') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: news-preview
+          path: preview/index.html
+          retention-days: 14
