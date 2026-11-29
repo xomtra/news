@@ -177,9 +177,9 @@ test("over the rate limit nothing is counted", async () => {
   assert.deepEqual(e.points, []);
 });
 
-xfail("over the rate limit the file is still served with 200 (MD 2026-11-29)", async () => {
+test("over the rate limit the file is still served with 200 (MD 2026-11-29)", async () => {
   // MD decided 2026-11-29: the limit guards the count only (ADR 075 §8), it must not
-  // block the download (T7). Today the Worker answers 429.
+  // block the download (T7). Implemented in #3.
   for (const path of ["/v1/feed.json", "/v1/feed.json.minisig"]) {
     const res = await handleFetch(req(path, COUNT), env({ limit: false }));
     assert.equal(res.status, 200, path);
