@@ -28,24 +28,28 @@ import newslib as n  # noqa: E402
 SYNCED = ("Library/Mobile Documents", "Library/CloudStorage", "Dropbox", "OneDrive", "Google Drive")
 
 
-def parse_seq(data: bytes) -> int:
-    """seq of an earlier file (already verified when it was committed)."""
-    seq = json.loads(data.decode("utf-8")).get("seq")
+def parse_earlier(data: bytes) -> tuple[int, bool]:
+    """seq and the k1 revocation of an earlier file (verified when it was committed)."""
+    doc = json.loads(data.decode("utf-8"))
+    seq = doc.get("seq")
     if type(seq) is not int or seq < 1:
         raise n.NewsError("earlier file has no valid seq")
-    return seq
+    return seq, "k1" in doc.get("revoked_keys", [])
 
 
-def last_seq() -> int:
-    seqs = [0]
+def earlier() -> tuple[int, bool]:
+    """The highest seq so far and whether k1 was ever revoked (here or on origin/main)."""
+    found = [(0, False)]
+    # Best effort: a stale origin/main only gives a seq that CI then refuses.
+    subprocess.run(["git", "-C", str(n.ROOT), "fetch", "-q", "origin", "main"], capture_output=True)
     if n.FEED.exists():
-        seqs.append(parse_seq(n.FEED.read_bytes()))
+        found.append(parse_earlier(n.FEED.read_bytes()))
     shown = subprocess.run(
         ["git", "-C", str(n.ROOT), "show", "origin/main:public/v1/feed.json"], capture_output=True
     )
     if shown.returncode == 0:
-        seqs.append(parse_seq(shown.stdout))
-    return max(seqs)
+        found.append(parse_earlier(shown.stdout))
+    return max(s for s, _ in found), any(r for _, r in found)
 
 
 def check_seckey(path: Path) -> None:
@@ -55,7 +59,8 @@ def check_seckey(path: Path) -> None:
     if n.ROOT in real.parents:
         raise n.NewsError("the secret key must not be inside the repository")
     home = Path.home().resolve()
-    if any(str(real).startswith(str(home / s)) for s in SYNCED):
+    # APFS ignores case by default: ~/dropbox is ~/Dropbox.
+    if any(str(real).lower().startswith(str(home / s).lower()) for s in SYNCED):
         raise n.NewsError("the secret key must not be in a synced folder (iCloud, Dropbox, …)")
 
 
@@ -84,8 +89,12 @@ def main() -> int:
     seckey = args.seckey or Path(f"~/.minisign/xomtra-news-{args.key}.key")
     check_seckey(seckey)
 
-    seq = last_seq() + 1
-    data = n.build_feed(seq, datetime.now(timezone.utc).replace(microsecond=0), args.revoke_k1)
+    last, revoked = earlier()
+    if revoked and args.key != "k2":
+        raise n.NewsError("k1 is revoked: sign with --key k2 (docs/keys.md §4)")
+    seq = last + 1
+    revoke = args.revoke_k1 or revoked  # a revocation is kept in every later file
+    data = n.build_feed(seq, datetime.now(timezone.utc).replace(microsecond=0), revoke)
     _, warnings = n.build_content()
     for w in warnings:
         print(f"warning: {w}", file=sys.stderr)

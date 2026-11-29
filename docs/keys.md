@@ -50,6 +50,10 @@ Open a pull request; CI verifies the signature, the rules and that `seq` grows, 
 uploads a preview (artifact `news-preview`). After the merge, approve the
 `production` deployment.
 
+Once a week also check that the daily roll-up runs (its logs are off):
+`npx wrangler d1 execute xomtra-news --remote --command "SELECT max(day) FROM daily"`
+must show yesterday. A gap is caught up by the next run for up to 30 days.
+
 ## 4. `k1` lost or leaked
 
 Until revoked, whoever holds `k1` can show admins their own text (plain text, links
@@ -60,7 +64,8 @@ only to the allowlist) and nothing more: no prompt, no data, no permissions.
    (installations store the revocation of `k1` for good).
 3. Merge and deploy as above. Create a new key pair, pin it in xomtra in place of
    `k1`, release xomtra, and publish a GitHub security advisory.
-4. Until that release, sign with `k2` only.
+4. Until that release, sign with `k2` only. `news-sign` keeps `revoked_keys` in every
+   later file by itself, and CI refuses a file that drops it or is signed by `k1`.
 
 ## 5. `k2` lost
 

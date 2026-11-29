@@ -78,6 +78,16 @@ class Sign(unittest.TestCase):
         self.assertEqual(self.feed()["revoked_keys"], ["k1"])
         self.assertEqual(self.feed()["seq"], 2)
 
+    def test_revocation_is_kept(self) -> None:
+        k2 = ("--key", "k2", "--seckey", str(self.secrets / "k2.key"))
+        self.assertEqual(self.sign(*k2, "--revoke-k1").returncode, 0)
+        r = self.sign("--seckey", str(self.secrets / "k1.key"))
+        self.assertIn("k1 is revoked", r.stderr)
+        self.assertEqual(self.feed()["seq"], 1)
+        self.assertEqual(self.sign(*k2).returncode, 0)  # without --revoke-k1
+        self.assertEqual(self.feed()["revoked_keys"], ["k1"])
+        self.assertEqual(self.feed()["seq"], 2)
+
     def test_k1_cannot_revoke(self) -> None:
         r = self.sign("--revoke-k1", "--seckey", str(self.secrets / "k1.key"))
         self.assertNotEqual(r.returncode, 0)
