@@ -1,0 +1,81 @@
+name: Deploy
+
+# Deploys the Worker xomtra-news with the signed file. Runs only from main and only
+# through the environment `production`, which needs the maintainer's approval
+# (docs/worker.md). The Cloudflare token lives in that environment, not in the repo.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "src/**"
+      - "migrations/**"
+      - "releases.txt"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  deploy:
+    name: deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: xomtra/xomtra
+          path: client
+          persist-credentials: false
+          sparse-checkout: packages/hacore/src/hacore/news
+      - name: Install minisign
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends minisign
+      # The same checks as on the pull request, again on what is deployed, against the
+      # previous commit of main (squash merges: one commit per pull request).
+      - name: Previous file
+        run: git show "HEAD^:public/v1/feed.json" > "$RUNNER_TEMP/base-feed.json" || rm -f "$RUNNER_TEMP/base-feed.json"
+      - name: Verify the signed file
+        run: |
+          args=(--client-keys client/packages/hacore/src/hacore/news/keys.py)
+          [ -f "$RUNNER_TEMP/base-feed.json" ] && args+=(--base-feed "$RUNNER_TEMP/base-feed.json")
+          python3 scripts/news-verify "${args[@]}"
+      - name: Move the client checkout out of the assets
+        run: rm -rf client
+      # No install scripts in the job that holds the Cloudflare token; wrangler and its
+      # workerd and esbuild binaries come as plain packages (checked with --dry-run in CI).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run check
+      - name: D1 database id
+        env:
+          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+        run: |
+          [[ "$D1_DATABASE_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] \
+            || { echo "::error::set the environment variable D1_DATABASE_ID"; exit 1; }
+          sed -i "s/00000000-0000-0000-0000-000000000000/$D1_DATABASE_ID/" wrangler.jsonc
+      - name: D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply xomtra-news --remote
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy

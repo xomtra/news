@@ -65,3 +65,29 @@ only in the `production` environment, which needs the maintainer's approval.
    `npx wrangler secret put CF_ACCOUNT_ID` and `npx wrangler secret put WAE_API_TOKEN`.
 3. The custom domain `news.xomtra.com` is created by the first deployment (`routes`
    with `custom_domain: true`); the zone `xomtra.com` must be in the same account.
+
+## Deployment
+
+`.github/workflows/deploy.yml` deploys after every merge to `main` that changes the
+Worker, the signed file or `releases.txt`, and on manual dispatch. It verifies the
+signed file again, runs the tests and the privacy check, applies D1 migrations and
+runs `wrangler deploy`.
+
+Repository settings (maintainer, once):
+
+- Environment `production`: required reviewer the maintainer, deployment branches
+  `main` only, self-review allowed.
+- Its secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, Workers Routes and D1 edit,
+  this account and zone only) and `CLOUDFLARE_ACCOUNT_ID`, its variable
+  `D1_DATABASE_ID`. Nothing else in the repository has Cloudflare credentials.
+  Give the token an expiry date (one year at most) and renew it before then.
+- Ruleset `protect-main` on `main`: pull request with 1 approval, Code Owners,
+  approval of the most recent push, squash merge only, no force push or deletion, and
+  the required status checks `worker` (workflow CI) and `verify` (workflow News), both
+  from GitHub Actions. No other checks: the upgrade checks of xomtra do not exist here.
+  A pull request reports only the checks of the workflows it contains (#2 none, #3 no
+  `verify`), so require `worker` after #2 is merged and `verify` after #3 is.
+
+The Cloudflare token is the only thing that could bring back logs, run `wrangler tail`
+or deploy other Worker code. The required reviewer and "`main` only" on `production`
+therefore protect the privacy promise of ADR 075 §8, not only the integrity of the file.
