@@ -8,6 +8,8 @@ from datetime import timedelta
 from newsrepo import NOW, n
 import test_newscheck as t  # module import: its tests are not collected twice
 
+c = t.c
+
 
 class BaseFile(t.Repo):
     run_verify = t.Cli.run_verify
@@ -36,6 +38,13 @@ class BaseFile(t.Repo):
             self.run_verify("--base-feed", base)
         self.sign(seq=6, key=self.k2, data=n.build_feed(6, NOW, revoke_k1=True))
         self.assertEqual(self.run_verify("--base-feed", base), 0)
+
+
+class MalformedSignature(unittest.TestCase):
+    def test_not_ascii_or_not_base64_is_a_clear_error(self) -> None:
+        for bad in (b"untrusted comment: x\n\xff\xfe\ntrusted comment: y\nz\n", b"a\n!!!\nc\nd\n"):
+            with self.assertRaisesRegex(n.NewsError, "not a minisign signature"):
+                c.signature_info(bad)
 
 
 if __name__ == "__main__":

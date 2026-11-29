@@ -57,6 +57,8 @@ def main() -> int:
     doc = c.parse(data)
     c.check_feed(doc, key_name, comment, now)
     warnings = c.compare_with_sources(doc)
+    if key_name == "k2" and not doc.get("revoked_keys"):
+        warnings.append("signed by the backup key k2 without a revocation (docs/keys.md §4)")
     for w in warnings:
         print(f"::warning::{w}")
 

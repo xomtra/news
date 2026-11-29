@@ -54,10 +54,13 @@ def client_keys(keys_py: Path) -> dict[str, str]:
 def signature_info(signature: bytes) -> tuple[bytes, str]:
     """(key id, trusted comment) of a prehashed minisign signature; refuses the legacy
     format, as the client does."""
-    lines = signature.decode("ascii").rstrip("\n").split("\n")
+    try:
+        lines = signature.decode("ascii").rstrip("\n").split("\n")
+        raw = base64.b64decode(lines[1], validate=True) if len(lines) == 4 else b""
+    except (UnicodeDecodeError, ValueError) as exc:  # binascii.Error is a ValueError
+        raise NewsError("signature: not a minisign signature file") from exc
     if len(lines) != 4 or not lines[2].startswith("trusted comment: "):
         raise NewsError("signature: not a minisign signature file")
-    raw = base64.b64decode(lines[1], validate=True)
     if len(raw) != 74 or raw[:2] != b"ED":
         raise NewsError("signature: not a prehashed (ED) minisign signature")
     return raw[2:10], lines[2][len("trusted comment: ") :]
