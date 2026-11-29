@@ -43,9 +43,11 @@ VERSION = re.compile(SEMVER)
 RANGE = re.compile(rf"(?:>=|<=|>|<|=)?{SEMVER}(?:,(?:>=|<=|>|<|=)?{SEMVER}){{0,3}}")
 COMMENT = re.compile(r"xomtra-news-v1 seq=([1-9]\d{0,15})(?: [ -~]{0,200})?")
 FORBIDDEN = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
-# Links the admin turns into <a> (ADR 075 §5); every other link stays plain text.
+# Links the admin turns into <a> (ADR 075 §5); every other link stays plain text. No dot
+# segment and no %2e anywhere: a browser resolves github.com/xomtra/../x to github.com/x.
 ALLOWED_LINK = re.compile(
-    r"https://(?:xomtra\.com|www\.home-assistant\.io|github\.com/xomtra)(?:/[A-Za-z0-9._~%/#?=&+-]*)?"
+    r"https://(?:xomtra\.com|www\.home-assistant\.io|github\.com/xomtra)(?!\S*(?:/\.|%2[eE]))"
+    r"(?:/[A-Za-z0-9._~%/#?=&+-]*)?"
 )
 LINK = re.compile(r"\]\(([^)\s]*)\)|(?<![(\w])(https?://[^\s)<>\]]+)")
 HTML_TAG = re.compile(r"<[A-Za-z!/?]")
