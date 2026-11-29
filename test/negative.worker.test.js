@@ -171,8 +171,23 @@ test("a pre-release tag cannot carry data into the count: it becomes other", asy
   }
 });
 
+test("over the rate limit nothing is counted", async () => {
+  const e = env({ limit: false });
+  await handleFetch(req("/v1/feed.json", COUNT), e);
+  assert.deepEqual(e.points, []);
+});
+
+xfail("over the rate limit the file is still served with 200 (MD 2026-11-29)", async () => {
+  // MD decided 2026-11-29: the limit guards the count only (ADR 075 §8), it must not
+  // block the download (T7). Today the Worker answers 429.
+  for (const path of ["/v1/feed.json", "/v1/feed.json.minisig"]) {
+    const res = await handleFetch(req(path, COUNT), env({ limit: false }));
+    assert.equal(res.status, 200, path);
+  }
+});
+
 test("not counted when the answer is not 200", async () => {
-  for (const opts of [{ published: false }, { limit: false }, { assetStatus: 304 }, { assetStatus: 206 }]) {
+  for (const opts of [{ published: false }, { assetStatus: 304 }, { assetStatus: 206 }]) {
     const e = env(opts);
     const res = await handleFetch(req("/v1/feed.json", { ...COUNT, Range: "bytes=0-1", "If-None-Match": '"e"' }), e);
     assert.notEqual(res.status, 200, JSON.stringify(opts));
