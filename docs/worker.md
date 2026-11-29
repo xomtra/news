@@ -1,0 +1,60 @@
+# Worker `xomtra-news`
+
+What the Worker does (ADR 075 §7, §8) and how it is set up once. Deployment itself is
+described in the section at the end and runs only through GitHub Actions.
+
+## Requests
+
+| Request | Answer |
+|---|---|
+| `GET`/`HEAD /v1/feed.json` | the signed file, byte for byte, `application/json` |
+| `GET`/`HEAD /v1/feed.json.minisig` | its signature, `text/plain` |
+| any other path, any query string | 404 |
+| other methods | 405 |
+| file not published yet | 503 |
+| more than 10 requests a minute from one IP | 429 |
+
+Responses carry only the Worker's own headers (`Cache-Control: no-store`, `nosniff`, a
+`default-src 'none'` CSP): no `ETag`, `Last-Modified` or cookie, so the client has no
+state to send back.
+
+## Counting
+
+A download is counted only when all of these hold: method `GET`, path
+`/v1/feed.json`, header `X-Xomtra-Count: 1`, `User-Agent` matching
+
+```
+^xomtra/\d+\.\d+\.\d+(-[0-9A-Za-z.]+)? \((addon|compose|compose-light)\)$
+```
+
+and the file is served with 200. A version missing from `releases.txt` is counted as
+`other`. The Worker then writes one data point to Workers Analytics Engine (dataset
+`xomtra_news`): blob 1 version, blob 2 edition, double 1 = `1`. Nothing else: no IP
+address, ASN, country, colo, other headers or the `cf` object. CI enforces this with
+`npm run check`.
+
+The cron at 00:15 UTC sums the three previous UTC days per version and edition
+(`SUM(_sample_interval * double1)`) and upserts them into the D1 table
+`daily(day, version, edition, count)`, kept for good. A missed run is caught up by the
+next one. Small cells (count < 5) are merged into `other` before anything is published.
+
+The number is an estimate of daily subscribers, not a measurement: installations with
+the channel or the count turned off, or without internet, are missing, and anyone can
+send the header. The rate limit (in memory per Cloudflare location, keyed by IP,
+nothing stored) and the UA check only make inflating it harder.
+
+## Logs
+
+Workers Logs, traces and Logpush are off in `wrangler.jsonc`, there are no tail
+consumers and the code has no `console.*`. Cloudflare still sees the IP address to
+deliver the response, and zone security events (WAF, rate limiting) may show it; the
+privacy page says so.
+
+## One-time setup (maintainer)
+
+1. Cloudflare: create the D1 database `xomtra-news` and note its ID; the Analytics
+   Engine dataset is created by the first data point.
+2. Create an API token with **Account Analytics: Read** only and set the Worker secrets:
+   `npx wrangler secret put CF_ACCOUNT_ID` and `npx wrangler secret put WAE_API_TOKEN`.
+3. The custom domain `news.xomtra.com` is created by the first deployment (`routes`
+   with `custom_domain: true`); the zone `xomtra.com` must be in the same account.
