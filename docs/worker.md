@@ -58,3 +58,18 @@ privacy page says so.
    `npx wrangler secret put CF_ACCOUNT_ID` and `npx wrangler secret put WAE_API_TOKEN`.
 3. The custom domain `news.xomtra.com` is created by the first deployment (`routes`
    with `custom_domain: true`); the zone `xomtra.com` must be in the same account.
+
+## Deployment
+
+`.github/workflows/deploy.yml` deploys after every merge to `main` that changes the
+Worker, the signed file or `releases.txt`, and on manual dispatch. It verifies the
+signed file again, runs the tests and the privacy check, applies D1 migrations and
+runs `wrangler deploy`.
+
+Repository settings (maintainer, once):
+
+- Environment `production`: required reviewer the maintainer, deployment branches
+  `main` only, self-review allowed.
+- Its secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, Workers Routes and D1 edit,
+  this account and zone only) and `CLOUDFLARE_ACCOUNT_ID`, its variable
+  `D1_DATABASE_ID`. Nothing else in the repository has Cloudflare credentials.
