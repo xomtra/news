@@ -315,11 +315,21 @@ class ClientKeys(Negative):
 
 
 class Preview(Negative):
-    @unittest.expectedFailure
     def test_dot_segments_do_not_leave_the_allowlist(self) -> None:
-        """Finding: ALLOWED_LINK accepts `..` segments, a browser resolves
-        https://github.com/xomtra/../evil/repo to github.com/evil/repo."""
-        self.assertIsNone(n.ALLOWED_LINK.fullmatch("https://github.com/xomtra/../evil/repo"))
+        """A browser resolves https://github.com/xomtra/../evil/repo to github.com/evil/repo,
+        so dot segments, also percent-encoded, are not links. Fixed in #4 (review)."""
+        for url in (
+            "https://github.com/xomtra/../evil/repo",
+            "https://github.com/xomtra/./../evil",
+            "https://github.com/xomtra/%2e%2e/evil",
+            "https://github.com/xomtra/%2E%2E/evil",
+            "https://github.com/xomtra/.%2e/evil",
+            "https://xomtra.com/a/../../x",
+        ):
+            with self.subTest(url=url):
+                self.assertIsNone(n.ALLOWED_LINK.fullmatch(url))
+                self.assertNotIn("<a ", c.render_text(f"see {url} now"))
+        self.assertTrue(n.ALLOWED_LINK.fullmatch("https://github.com/xomtra/xomtra/releases"))
 
     def test_lookalike_links_stay_text(self) -> None:
         for url in (
