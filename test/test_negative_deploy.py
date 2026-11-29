@@ -23,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
-SECRET_KEY_MARK = "minisign encrypted secret key"
+# Built from two parts so that this file itself does not contain the mark it looks for.
+SECRET_KEY_MARK = "minisign encrypted " + "secret key"
 
 
 def workflow(name: str) -> str:
