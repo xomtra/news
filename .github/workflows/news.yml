@@ -1,0 +1,30 @@
+name: News
+
+# Checks the news sources. CI never signs: it has no private key and must never get one
+# (SECURITY.md, ADR 075 §4).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: news-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests of the scripts
+        run: python3 -m unittest discover -s test -p "test_*.py"
+      - name: Sources build
+        run: python3 scripts/news-build --seq 1 > /dev/null
