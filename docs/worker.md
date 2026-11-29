@@ -73,3 +73,8 @@ Repository settings (maintainer, once):
 - Its secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, Workers Routes and D1 edit,
   this account and zone only) and `CLOUDFLARE_ACCOUNT_ID`, its variable
   `D1_DATABASE_ID`. Nothing else in the repository has Cloudflare credentials.
+  Give the token an expiry date (one year at most) and renew it before then.
+
+This token is the only thing that could bring back logs, run `wrangler tail` or deploy
+other Worker code. The required reviewer and "`main` only" on `production` therefore
+protect the privacy promise of ADR 075 §8, not only the integrity of the file.
