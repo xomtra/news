@@ -7,8 +7,10 @@
 // - Analytics Engine gets exactly two blobs (version, edition) and one double (1).
 //   Never the IP address, the cf object, other headers or the URL.
 // - The client IP is used only as the in-memory key of the rate limiter.
-import RELEASES from "../releases.txt";
+import { KNOWN, releases } from "./releases.js";
 import { rollup } from "./rollup.js";
+
+export { releases };
 
 export const FEED = "/v1/feed.json";
 export const SIGNATURE = "/v1/feed.json.minisig";
@@ -20,17 +22,6 @@ const TYPES = {
   [FEED]: "application/json; charset=utf-8",
   [SIGNATURE]: "text/plain; charset=utf-8",
 };
-
-/** Versions listed in releases.txt; anything else is counted as "other". */
-export function releases(text = RELEASES) {
-  return new Set(
-    text
-      .split("\n")
-      .map((line) => line.replace(/#.*/, "").trim())
-      .filter(Boolean),
-  );
-}
-const KNOWN = releases();
 
 /** The (version, edition) to count, or null when the request must not be counted. */
 export function countable(request, known = KNOWN) {

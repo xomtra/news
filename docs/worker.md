@@ -31,12 +31,16 @@ and the file is served with 200. A version missing from `releases.txt` is counte
 `other`. The Worker then writes one data point to Workers Analytics Engine (dataset
 `xomtra_news`): blob 1 version, blob 2 edition, double 1 = `1`. Nothing else: no IP
 address, ASN, country, colo, other headers or the `cf` object. CI enforces this with
-`npm run check`.
+`npm run check` (no `console`, request headers only the three above one by one, no
+outgoing `fetch` on the request path, the data point only from `countable()`).
 
-The cron at 00:15 UTC sums the three previous UTC days per version and edition
-(`SUM(_sample_interval * double1)`) and upserts them into the D1 table
-`daily(day, version, edition, count)`, kept for good. A missed run is caught up by the
-next one. Small cells (count < 5) are merged into `other` before anything is published.
+The cron at 00:15 UTC sums the last 30 complete UTC days per day, version and edition
+in one query (`SUM(_sample_interval * double1)`) and upserts them into the D1 table
+`daily(day, version, edition, count)`, kept for good. Rows with a version outside
+`releases.txt`/`other` or an unknown edition are dropped, so D1 holds only what the
+Worker can write. Failed runs are invisible (logs are off) but are caught up for up to
+30 days; the weekly signing routine checks `SELECT max(day) FROM daily` (docs/keys.md).
+Small cells (count < 5) are merged into `other` before anything is published.
 
 The number is an estimate of daily subscribers, not a measurement: installations with
 the channel or the count turned off, or without internet, are missing, and anyone can
@@ -46,9 +50,11 @@ nothing stored) and the UA check only make inflating it harder.
 ## Logs
 
 Workers Logs, traces and Logpush are off in `wrangler.jsonc`, there are no tail
-consumers and the code has no `console.*`. Cloudflare still sees the IP address to
+consumers and the code has no `console`. Cloudflare still sees the IP address to
 deliver the response, and zone security events (WAF, rate limiting) may show it; the
-privacy page says so.
+privacy page says so. Whoever holds a token with Workers Scripts edit could still run
+`wrangler tail` (a live stream of requests) or turn logs back on: that token exists
+only in the `production` environment, which needs the maintainer's approval.
 
 ## One-time setup (maintainer)
 
