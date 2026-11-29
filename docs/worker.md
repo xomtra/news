@@ -85,8 +85,8 @@ Repository settings (maintainer, once):
   approval of the most recent push, squash merge only, no force push or deletion, and
   the required status checks `worker` (workflow CI) and `verify` (workflow News), both
   from GitHub Actions. No other checks: the upgrade checks of xomtra do not exist here.
-  A pull request reports only the checks of the workflows it contains (#2 none, #3 no
-  `verify`), so require `worker` after #2 is merged and `verify` after #3 is.
+  A pull request reports only the checks of the workflows it contains (#2 none, #11
+  no `verify`), so `worker` is required since #11 and `verify` once #4 is on `main`.
 
 The Cloudflare token is the only thing that could bring back logs, run `wrangler tail`
 or deploy other Worker code. The required reviewer and "`main` only" on `production`
