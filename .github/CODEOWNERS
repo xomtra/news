@@ -1,0 +1,9 @@
+# Every pull request needs the maintainer's approval (same rules as xomtra/xomtra).
+* @xomtra-admin
+
+# Stated explicitly so they stay owned if the rule above is ever narrowed: the pinned
+# keys, CI and the signing and verification scripts decide what a valid file is.
+/keys/ @xomtra-admin
+/.github/ @xomtra-admin
+/scripts/ @xomtra-admin
+/wrangler.jsonc @xomtra-admin

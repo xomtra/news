@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+__pycache__/
+*.py[cod]
+/preview/
+# Private signing keys never belong in this repository (docs/keys.md).
+*.key
+*.sec
