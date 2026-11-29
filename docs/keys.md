@@ -66,6 +66,7 @@ only to the allowlist) and nothing more: no prompt, no data, no permissions.
    `k1`, release xomtra, and publish a GitHub security advisory.
 4. Until that release, sign with `k2` only. `news-sign` keeps `revoked_keys` in every
    later file by itself, and CI refuses a file that drops it or is signed by `k1`.
+   Outside this case CI warns whenever `k2` signs: the backup key is not for weekly use.
 
 ## 5. `k2` lost
 
