@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Build and sign the news file. Maintainer only, offline, never in CI (ADR 075 §4).
+
+  python3 scripts/news-sign [--key k1|k2] [--revoke-k1] [--seckey FILE] [--keychain SERVICE]
+
+Builds public/v1/feed.json from news/ and releases.txt with seq = last seq + 1,
+issued = now and expires = now + 14 days, signs it with minisign (trusted comment
+`xomtra-news-v1 seq=<seq>`) and verifies the result with scripts/news-verify. Commit
+both files in a pull request. Runbook: docs/keys.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import newslib as n  # noqa: E402
+
+# Folders that sync to a cloud: a private key must not live there (docs/keys.md).
+SYNCED = ("Library/Mobile Documents", "Library/CloudStorage", "Dropbox", "OneDrive", "Google Drive")
+
+
+def parse_earlier(data: bytes) -> tuple[int, bool]:
+    """seq and the k1 revocation of an earlier file (verified when it was committed)."""
+    doc = json.loads(data.decode("utf-8"))
+    seq = doc.get("seq")
+    if type(seq) is not int or seq < 1:
+        raise n.NewsError("earlier file has no valid seq")
+    return seq, "k1" in doc.get("revoked_keys", [])
+
+
+def earlier() -> tuple[int, bool]:
+    """The highest seq so far and whether k1 was ever revoked (here or on origin/main)."""
+    found = [(0, False)]
+    # Best effort: a stale origin/main only gives a seq that CI then refuses.
+    subprocess.run(["git", "-C", str(n.ROOT), "fetch", "-q", "origin", "main"], capture_output=True)
+    if n.FEED.exists():
+        found.append(parse_earlier(n.FEED.read_bytes()))
+    shown = subprocess.run(
+        ["git", "-C", str(n.ROOT), "show", "origin/main:public/v1/feed.json"], capture_output=True
+    )
+    if shown.returncode == 0:
+        found.append(parse_earlier(shown.stdout))
+    return max(s for s, _ in found), any(r for _, r in found)
+
+
+def check_seckey(path: Path) -> None:
+    real = path.expanduser().resolve()
+    if not real.is_file():
+        raise n.NewsError(f"secret key {path} not found")
+    if n.ROOT in real.parents:
+        raise n.NewsError("the secret key must not be inside the repository")
+    home = Path.home().resolve()
+    # APFS ignores case by default: ~/dropbox is ~/Dropbox.
+    if any(str(real).lower().startswith(str(home / s).lower()) for s in SYNCED):
+        raise n.NewsError("the secret key must not be in a synced folder (iCloud, Dropbox, …)")
+
+
+def password(service: str | None) -> bytes | None:
+    if not service:
+        return None  # minisign asks on the terminal
+    out = subprocess.run(
+        ["security", "find-generic-password", "-w", "-s", service], capture_output=True, check=True
+    )
+    return out.stdout
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--key", choices=n.KEY_NAMES, default="k1")
+    ap.add_argument("--revoke-k1", action="store_true", help="with --key k2 only (docs/keys.md)")
+    ap.add_argument("--seckey", type=Path, help="default ~/.minisign/xomtra-news-<key>.key")
+    ap.add_argument("--keychain", help="macOS Keychain service holding the key password")
+    args = ap.parse_args()
+    if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+        raise n.NewsError("news-sign never runs in CI")
+    if args.revoke_k1 and args.key != "k2":
+        raise n.NewsError("only k2 may revoke k1")
+    if not shutil.which("minisign"):
+        raise n.NewsError("minisign is not installed (brew install minisign)")
+    seckey = args.seckey or Path(f"~/.minisign/xomtra-news-{args.key}.key")
+    check_seckey(seckey)
+
+    last, revoked = earlier()
+    if revoked and args.key != "k2":
+        raise n.NewsError("k1 is revoked: sign with --key k2 (docs/keys.md §4)")
+    seq = last + 1
+    revoke = args.revoke_k1 or revoked  # a revocation is kept in every later file
+    data = n.build_feed(seq, datetime.now(timezone.utc).replace(microsecond=0), revoke)
+    _, warnings = n.build_content()
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        feed, sig = Path(tmp) / "feed.json", Path(tmp) / "feed.json.minisig"
+        feed.write_bytes(data)
+        subprocess.run(
+            [
+                "minisign",
+                "-S",
+                "-s",
+                str(seckey.expanduser()),
+                "-m",
+                str(feed),
+                "-x",
+                str(sig),
+                "-c",
+                f"xomtra news seq {seq}",
+                "-t",
+                f"xomtra-news-v1 seq={seq}",
+            ],
+            input=password(args.keychain),
+            check=True,
+        )
+        backup = [(p, p.read_bytes() if p.exists() else None) for p in (n.FEED, n.SIGNATURE)]
+        n.FEED.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(feed, n.FEED)
+        shutil.copyfile(sig, n.SIGNATURE)
+
+    verified = subprocess.run([sys.executable, str(n.ROOT / "scripts" / "news-verify")])
+    if verified.returncode != 0:
+        for path, old in backup:
+            path.unlink(missing_ok=True) if old is None else path.write_bytes(old)
+        raise n.NewsError("the signed file did not verify; the previous files are restored")
+    print(f"Signed seq {seq} with {args.key}. Commit public/v1/ in a pull request.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except n.NewsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except subprocess.CalledProcessError as exc:
+        print(f"error: {exc.cmd[0]} failed", file=sys.stderr)
+        sys.exit(1)
