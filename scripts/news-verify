@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Verify the signed news file: signature by a pinned key (minisign), trusted comment,
+strict JSON and the client's rules, content equal to the sources, seq above the base.
+
+CI runs it on every pull request and before every deployment; the maintainer runs it
+after signing. It never signs and never needs a private key.
+
+  python3 scripts/news-verify [--base-feed FILE] [--client-keys keys.py] [--preview DIR]
+                      [--fail-within-days N]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import newscheck as c  # noqa: E402
+import newslib as n  # noqa: E402
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base-feed", type=Path, help="feed.json of the base branch: seq must grow")
+    ap.add_argument("--client-keys", type=Path, help="keys.py of xomtra: pinned keys must match")
+    ap.add_argument("--preview", type=Path, help="write preview/index.html")
+    ap.add_argument("--fail-within-days", type=int, help="fail when the file expires sooner")
+    args = ap.parse_args()
+    now = datetime.now(timezone.utc)
+
+    keys = c.pinned_keys()
+    if args.client_keys is not None and not keys:
+        # Before keys/ is filled (PR "pin keys") nothing can be signed: a signed file
+        # without keys is refused below, so there is nothing to compare yet.
+        print("::warning::keys/ is empty: no comparison with the client, no signed file allowed")
+    elif args.client_keys is not None:
+        client = c.client_keys(args.client_keys)
+        ours = {name: line for name, (_, line) in keys.items()}
+        if client != ours:
+            raise n.NewsError("keys/ differ from PINNED_KEYS in xomtra (keys/README.md)")
+
+    base = args.base_feed.read_bytes() if args.base_feed is not None and args.base_feed.exists() else None
+    if base is not None and not n.FEED.exists():
+        # Installations would get 503 and keep an old file until it expires.
+        raise n.NewsError("the published file cannot be removed, only replaced by a newer one")
+    if not n.FEED.exists() and not n.SIGNATURE.exists():
+        content, warnings = n.build_content()  # sources must still be valid
+        for w in warnings:
+            print(f"::warning::{w}")
+        print(f"No signed file yet; {len(content['items'])} item(s) in news/ are valid.")
+        return 0
+    if not (n.FEED.exists() and n.SIGNATURE.exists()):
+        raise n.NewsError("feed.json and feed.json.minisig must be committed together")
+    if not keys:
+        raise n.NewsError("a signed file exists but keys/ has no k1.pub or k2.pub")
+
+    key_name, comment = c.verify_signature(n.FEED, n.SIGNATURE, keys)
+    data = n.FEED.read_bytes()
+    doc = c.parse(data)
+    c.check_feed(doc, key_name, comment, now)
+    warnings = c.compare_with_sources(doc)
+    if key_name == "k2" and not doc.get("revoked_keys"):
+        warnings.append("signed by the backup key k2 without a revocation (docs/keys.md §4)")
+    for w in warnings:
+        print(f"::warning::{w}")
+
+    if base is not None and base != data:
+        base_doc = c.parse(base)
+        base_seq = base_doc.get("seq")
+        if not isinstance(base_seq, int) or doc["seq"] <= base_seq:
+            raise n.NewsError(f"seq {doc['seq']} must be higher than {base_seq} on the base branch")
+        # A revocation is for good: every later file keeps it and is signed by k2.
+        if "k1" in base_doc.get("revoked_keys", []) and (
+            key_name != "k2" or doc.get("revoked_keys") != ["k1"]
+        ):
+            raise n.NewsError("k1 is revoked on the base branch: sign with k2 and keep revoked_keys")
+
+    expires = n.utc(doc["expires"])
+    if args.fail_within_days is not None and expires - now < timedelta(days=args.fail_within_days):
+        raise n.NewsError(f"the file expires at {doc['expires']}: sign a new one (docs/keys.md)")
+
+    if args.preview:
+        args.preview.mkdir(parents=True, exist_ok=True)
+        (args.preview / "index.html").write_text(c.preview(doc), encoding="utf-8")
+
+    print(
+        f"OK: signed by {key_name}, seq {doc['seq']}, {len(doc['items'])} item(s), expires {doc['expires']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except n.NewsError as exc:
+        print(f"::error::{exc}", file=sys.stderr)
+        sys.exit(1)

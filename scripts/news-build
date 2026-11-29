@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Build feed.json from news/ and releases.txt (unsigned, for a look before signing).
+
+  python3 scripts/news-build --seq N [--out FILE] [--revoke-k1]
+
+Signing is done by scripts/news-sign, which calls the same build.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import newslib as n  # noqa: E402
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seq", type=int, required=True)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--revoke-k1", action="store_true")
+    args = ap.parse_args()
+    data = n.build_feed(args.seq, datetime.now(timezone.utc).replace(microsecond=0), args.revoke_k1)
+    _, warnings = n.build_content()
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    if args.out:
+        args.out.write_bytes(data)
+    else:
+        sys.stdout.buffer.write(data)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except n.NewsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)
