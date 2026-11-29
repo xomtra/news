@@ -1,0 +1,16 @@
+# News sources and the signed file are byte-exact: LF, UTF-8, final newline.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+
+[*.py]
+indent_size = 4
+
+[public/**]
+insert_final_newline = unset
+trim_trailing_whitespace = false
