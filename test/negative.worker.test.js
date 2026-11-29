@@ -290,16 +290,17 @@ function db() {
 }
 
 test("roll-up writes only daily(day, version, edition, count), whatever the API returns", async () => {
+  const day = "2026-12-01 00:00:00";
   const hostile = [
     { version: "0.11.0", edition: "addon", count: 7, ip: IP, country: "CZ" },
     { version: "0.11.0'); DROP TABLE daily; --", edition: "addon", count: 1 },
-    { version: IP, edition: "addon", count: 1 }, // dots and digits pass SAFE, see below
+    { version: IP, edition: "addon", count: 1 },
     { version: "0.11.0", edition: "a".repeat(41), count: 1 },
     { version: "0.11.0", edition: "addon\n", count: 1 },
     { version: "0.11.0", edition: "compose", count: -5 },
     { version: "0.11.0", edition: "compose", count: "NaN" },
     { version: "0.11.0", edition: "compose", count: null },
-  ];
+  ].map((row) => ({ day, ...row }));
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
@@ -307,6 +308,10 @@ test("roll-up writes only daily(day, version, edition, count), whatever the API 
   };
   const d = db();
   await rollup({ CF_ACCOUNT_ID: "acc", WAE_API_TOKEN: "tok", DB: d }, new Date(Date.UTC(2026, 11, 2, 0, 15)), fetchImpl);
+  assert.deepEqual(
+    d.statements.map((s) => s.args),
+    [["2026-12-01", "0.11.0", "addon", 7]],
+  );
   for (const s of d.statements) {
     assert.match(s.sql, /^INSERT INTO daily \(day, version, edition, count\) VALUES \(\?1, \?2, \?3, \?4\) /);
     assert.equal(s.args.length, 4);
@@ -323,11 +328,22 @@ test("roll-up writes only daily(day, version, edition, count), whatever the API 
   }
 });
 
-xfail("roll-up keeps only versions the Worker can count (releases.txt or other)", async () => {
-  // The Worker writes only versions from releases.txt or "other". The roll-up should
-  // keep the same rule instead of trusting the API: an IP-shaped "version" passes SAFE.
+test("roll-up keeps only versions and editions the Worker can write (releases.txt or other)", async () => {
+  // fixed in #3 (review): an IP-shaped "version", an unknown edition or a day outside
+  // the window from the API never reach D1
+  const day = "2026-12-01";
   const fetchImpl = async () =>
-    new Response(JSON.stringify({ data: [{ version: IP, edition: "addon", count: 1 }] }), { status: 200 });
+    new Response(
+      JSON.stringify({
+        data: [
+          { day, version: IP, edition: "addon", count: 1 },
+          { day, version: "0.11.0", edition: "desktop", count: 1 },
+          { day: "2027-01-01", version: "0.11.0", edition: "addon", count: 1 },
+          { day: "1999-01-01", version: "0.11.0", edition: "addon", count: 1 },
+        ],
+      }),
+      { status: 200 },
+    );
   const d = db();
   await rollup({ CF_ACCOUNT_ID: "a", WAE_API_TOKEN: "t", DB: d }, new Date(Date.UTC(2026, 11, 2, 0, 15)), fetchImpl);
   assert.deepEqual(d.statements, []);
@@ -351,7 +367,7 @@ test("scheduled() uses only the cron time, never anything else", async () => {
   };
   const original = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    seen.push(String(init.body).match(/'(\d{4}-\d{2}-\d{2})/)[1]);
+    seen.push(...[...String(init.body).matchAll(/'(\d{4}-\d{2}-\d{2}) 00:00:00'/g)].map((m) => m[1]));
     return new Response('{"data": []}', { status: 200 });
   };
   try {
@@ -361,7 +377,8 @@ test("scheduled() uses only the cron time, never anything else", async () => {
   } finally {
     globalThis.fetch = original;
   }
-  assert.deepEqual(seen, ["2025-12-29", "2025-12-30", "2025-12-31"]);
+  // one query for the 30 complete UTC days before the cron day, today excluded
+  assert.deepEqual(seen, ["2025-12-02", "2026-01-01"]);
 });
 
 // --- logs and config ------------------------------------------------------------------
@@ -445,19 +462,19 @@ test("privacy check refuses logging, the cf object, a second IP use, a second da
   }
 });
 
-xfail("privacy check refuses console with bracket notation", () => {
+test("privacy check refuses console with bracket notation (fixed in #3)", () => {
   assert.equal(runCheck(patchIndex(ANCHOR, `  console["log"](request.url);\n${ANCHOR}`)), false);
 });
 
-xfail("privacy check refuses copying all request headers into anything", () => {
+test("privacy check refuses copying all request headers into anything (fixed in #3)", () => {
   assert.equal(runCheck(patchIndex(ANCHOR, `  const all = Object.fromEntries(request.headers);\n${ANCHOR}`)), false);
 });
 
-xfail("privacy check refuses an outgoing fetch from the request path", () => {
+test("privacy check refuses an outgoing fetch from the request path (fixed in #3)", () => {
   assert.equal(runCheck(patchIndex(ANCHOR, `  await fetch("https://example.com/" + request.url);\n${ANCHOR}`)), false);
 });
 
-xfail("privacy check refuses a data point built from anything but countable()", () => {
+test("privacy check refuses a data point built from anything but countable() (fixed in #3)", () => {
   // the one allowed call stays, but another header sneaks in through point.version
   assert.equal(
     runCheck(patchIndex("const point = countable(request);", 'const point = { ...countable(request), version: request.headers.get("accept-language") };')),
