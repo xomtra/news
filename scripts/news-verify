@@ -37,6 +37,10 @@ def main() -> int:
         if client != ours:
             raise n.NewsError("keys/ differ from PINNED_KEYS in xomtra (keys/README.md)")
 
+    base = args.base_feed.read_bytes() if args.base_feed is not None and args.base_feed.exists() else None
+    if base is not None and not n.FEED.exists():
+        # Installations would get 503 and keep an old file until it expires.
+        raise n.NewsError("the published file cannot be removed, only replaced by a newer one")
     if not n.FEED.exists() and not n.SIGNATURE.exists():
         content, warnings = n.build_content()  # sources must still be valid
         for w in warnings:
@@ -53,15 +57,21 @@ def main() -> int:
     doc = c.parse(data)
     c.check_feed(doc, key_name, comment, now)
     warnings = c.compare_with_sources(doc)
+    if key_name == "k2" and not doc.get("revoked_keys"):
+        warnings.append("signed by the backup key k2 without a revocation (docs/keys.md §4)")
     for w in warnings:
         print(f"::warning::{w}")
 
-    if args.base_feed is not None and args.base_feed.exists():
-        base = args.base_feed.read_bytes()
-        if base != data:
-            base_seq = c.parse(base).get("seq")
-            if not isinstance(base_seq, int) or doc["seq"] <= base_seq:
-                raise n.NewsError(f"seq {doc['seq']} must be higher than {base_seq} on the base branch")
+    if base is not None and base != data:
+        base_doc = c.parse(base)
+        base_seq = base_doc.get("seq")
+        if not isinstance(base_seq, int) or doc["seq"] <= base_seq:
+            raise n.NewsError(f"seq {doc['seq']} must be higher than {base_seq} on the base branch")
+        # A revocation is for good: every later file keeps it and is signed by k2.
+        if "k1" in base_doc.get("revoked_keys", []) and (
+            key_name != "k2" or doc.get("revoked_keys") != ["k1"]
+        ):
+            raise n.NewsError("k1 is revoked on the base branch: sign with k2 and keep revoked_keys")
 
     expires = n.utc(doc["expires"])
     if args.fail_within_days is not None and expires - now < timedelta(days=args.fail_within_days):
