@@ -7,7 +7,10 @@ const errors = [];
 for (const name of readdirSync("src")) {
   const text = readFileSync(`src/${name}`, "utf8");
   const code = text.replace(/\/\/.*$/gm, "");
-  if (/\bconsole\s*\./.test(code)) errors.push(`${name}: console.* is not allowed`);
+  if (/\bconsole\b/.test(code)) errors.push(`${name}: console is not allowed`);
+  if (/\[\s*["'`](headers|fetch|cf|console)["'`]\s*\]/.test(code)) {
+    errors.push(`${name}: no bracket access to headers, fetch, cf or console`);
+  }
   if (/\.cf\b|\["cf"\]/.test(code)) errors.push(`${name}: the cf object is not allowed`);
   const ip = code.match(/CF-Connecting-IP|X-Forwarded-For|X-Real-IP/gi) ?? [];
   if (name !== "index.js" ? ip.length : ip.length > 1) {
@@ -18,7 +21,21 @@ for (const name of readdirSync("src")) {
     errors.push(`${name}: exactly one writeDataPoint call, in index.js`);
   }
 }
-const index = readFileSync("src/index.js", "utf8");
+const index = readFileSync("src/index.js", "utf8").replace(/\/\/.*$/gm, "");
+// Request headers only one by one, and only the three the design needs.
+const ALLOWED_HEADERS = /^\.get\("(X-Xomtra-Count|User-Agent|CF-Connecting-IP)"\)/;
+for (const m of index.matchAll(/request\.headers/g)) {
+  if (!ALLOWED_HEADERS.test(index.slice(m.index + m[0].length))) {
+    errors.push("index.js: request.headers only as .get() of X-Xomtra-Count, User-Agent or CF-Connecting-IP");
+  }
+}
+// No outgoing requests on the request path: only the assets binding.
+for (const m of index.matchAll(/\bfetch\s*\(/g)) {
+  if (!index.slice(0, m.index).endsWith("env.ASSETS.")) errors.push("index.js: fetch() only as env.ASSETS.fetch()");
+}
+if ((index.match(/\bpoint\s*=/g) ?? []).length !== 1 || !index.includes("const point = countable(request);")) {
+  errors.push("index.js: the data point comes only from `const point = countable(request);`");
+}
 if (!index.includes("writeDataPoint({ blobs: [point.version, point.edition], doubles: [1] })")) {
   errors.push("index.js: the data point must be blobs [version, edition] and doubles [1]");
 }

@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node --version
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - name: Privacy check (no logs, no IP, one data point)
         run: npm run check
