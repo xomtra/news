@@ -259,17 +259,16 @@ class SeqGrowth(Negative):
             with self.subTest(data=data):
                 self.refused_cli("--base-feed", self.base_file(data))
 
-    @unittest.expectedFailure
     def test_removing_the_signed_file_is_refused(self) -> None:
-        """Finding: a PR that deletes feed.json and its signature passes ("no signed file
-        yet"), and the next deployment serves 503: a freeze through CI (ADR 075 T3)."""
+        """A PR that deletes feed.json and its signature must not pass: the next deployment
+        would serve 503, a freeze through CI (ADR 075 T3). Fixed in #5 (review)."""
         base_feed = self.base_file(n.build_feed(5, NOW - timedelta(days=1)))
         self.refused_cli("--base-feed", base_feed)
 
-    @unittest.expectedFailure
     def test_k1_after_revocation_on_base_is_refused(self) -> None:
-        """Finding: the base file (signed by k2) revokes k1, the PR signs again with k1 and a
-        higher seq. Clients store the revocation for good and refuse it (§3); CI should too."""
+        """The base file (signed by k2) revokes k1, the PR signs again with k1 and a higher
+        seq. Clients store the revocation for good and refuse it (§3), so CI must too.
+        Fixed in #5 (review)."""
         self.sign(seq=2, key=self.k2, data=self.feed(seq=2, revoked_keys=["k1"]))
         base_feed = self.base_file(n.FEED.read_bytes())
         self.sign(seq=3, key=self.k1)
