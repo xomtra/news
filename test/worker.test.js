@@ -91,14 +91,28 @@ test("does not count when the file is not published", async () => {
   assert.deepEqual(e.points, []);
 });
 
-test("rate limited requests get 429 and are not counted", async () => {
+test("over the rate limit the file is served with 200 but not counted", async () => {
   const e = env({ limit: false });
   const res = await handleFetch(
     req("/v1/feed.json", { "User-Agent": UA_OK, "X-Xomtra-Count": "1", "CF-Connecting-IP": "203.0.113.7" }),
     e,
   );
-  assert.equal(res.status, 429);
+  assert.equal(res.status, 200);
+  assert.ok((await res.arrayBuffer()).byteLength > 0);
   assert.deepEqual(e.points, []);
+});
+
+test("the limiter sees only requests that would be counted", async () => {
+  const keys = [];
+  const e = env();
+  e.RATE_LIMITER = { limit: async ({ key }) => (keys.push(key), { success: true }) };
+  const ip = { "CF-Connecting-IP": "203.0.113.7" };
+  await handleFetch(req("/v1/feed.json", { "User-Agent": UA_OK, ...ip }), e);
+  await handleFetch(req("/v1/feed.json.minisig", { "User-Agent": UA_OK, "X-Xomtra-Count": "1", ...ip }), e);
+  assert.deepEqual(keys, []);
+  await handleFetch(req("/v1/feed.json", { "User-Agent": UA_OK, "X-Xomtra-Count": "1", ...ip }), e);
+  assert.deepEqual(keys, ["203.0.113.7"]);
+  assert.equal(e.points.length, 1);
 });
 
 test("other paths, query strings and methods are refused", async () => {
