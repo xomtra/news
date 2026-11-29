@@ -50,7 +50,9 @@ jobs:
         run: python3 scripts/news-verify --client-keys client/packages/hacore/src/hacore/news/keys.py
       - name: Move the client checkout out of the assets
         run: rm -rf client
-      - run: npm ci --no-audit --no-fund
+      # No install scripts in the job that holds the Cloudflare token; wrangler and its
+      # workerd and esbuild binaries come as plain packages (checked with --dry-run in CI).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - run: npm run check
       - name: D1 database id
