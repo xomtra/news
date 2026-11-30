@@ -55,11 +55,20 @@ git switch -c news-<date>
 # edit news/ or releases.txt if needed
 python3 scripts/news-sign --keychain xomtra-news-k1
 git add public/v1 news releases.txt && git commit -m "News: seq <n>"
+git push -u origin news-<date>
 ```
 
-Open a pull request; CI verifies the signature, the rules and that `seq` grows, and
-uploads a preview (artifact `news-preview`). After the merge, approve the
-`production` deployment.
+Do not open the pull request yourself. The maintainer is the only code owner and
+cannot approve their own pull request, and the ruleset needs the most recent push
+approved by someone other than its author. The `xomtra-bot` account therefore
+creates its own branch at the same signed commit (after checking the commit
+identity) and opens the pull request; the maintainer approves it.
+
+CI verifies the signature, the rules and that `seq` grows, and uploads a preview
+(artifact `news-preview`). Merge with Squash and merge, without `Co-authored-by:`
+lines, then approve the `production` deployment and check
+`curl -sI https://news.xomtra.com/v1/feed.json` returns 200. Delete the
+`news-<date>` branch.
 
 Once a week also check that the daily roll-up runs (its logs are off):
 `npx wrangler d1 execute xomtra-news --remote --command "SELECT max(day) FROM daily"`
