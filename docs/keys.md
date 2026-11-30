@@ -38,6 +38,17 @@ A file is valid for 14 days; without a new one the admin shows "news are not
 current". Sign weekly even when nothing changed (only `seq` grows). The daily CI run
 fails 4 days before expiry as a reminder.
 
+The repository is public, so a news commit carries only the project identity, never
+a personal name or the host name of the signing machine. Set it once in this clone;
+`news-sign` refuses to sign with any other identity:
+
+```sh
+git config user.name "xomtra"
+git config user.email "support@xomtra.com"
+```
+
+When merging, delete any `Co-authored-by:` line from the squash commit message.
+
 ```sh
 git switch main && git pull
 git switch -c news-<date>

@@ -175,6 +175,8 @@ class SignRefusals(unittest.TestCase):
             "published: 2026-11-01T00:00:00Z\nexpires: 2099-01-01T00:00:00Z\n---\nHello.\n"
         )
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        for key, value in (("user.name", "xomtra"), ("user.email", "support@xomtra.com")):
+            subprocess.run(["git", "-C", str(self.repo), "config", key, value], check=True)
         for name in ("k1", "k2"):
             subprocess.run(
                 ["minisign", "-G", "-W", "-p", str(self.repo / "keys" / f"{name}.pub"), "-s", str(self.secrets / f"{name}.key")],

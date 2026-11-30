@@ -34,6 +34,8 @@ class Sign(unittest.TestCase):
         (self.repo / "news" / "hello").mkdir(parents=True)
         (self.repo / "news" / "hello" / "en.md").write_text(EN)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        for key, value in (("user.name", "xomtra"), ("user.email", "support@xomtra.com")):
+            subprocess.run(["git", "-C", str(self.repo), "config", key, value], check=True)
         for name in ("k1", "k2"):
             subprocess.run(
                 [
