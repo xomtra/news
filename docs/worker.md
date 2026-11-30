@@ -59,8 +59,10 @@ only in the `production` environment, which needs the maintainer's approval.
 
 ## One-time setup (maintainer)
 
-1. Cloudflare: create the D1 database `xomtra-news` and note its ID; the Analytics
-   Engine dataset is created by the first data point.
+1. Cloudflare: create the D1 database `xomtra-news` and note its ID. Enable Analytics
+   Engine for the account once (Workers & Pages → Analytics Engine → Enable), or
+   `wrangler deploy` fails with code 10089; the dataset itself is created by the first
+   data point.
 2. Create an API token with **Account Analytics: Read** only and set the Worker secrets:
    `npx wrangler secret put CF_ACCOUNT_ID` and `npx wrangler secret put WAE_API_TOKEN`.
 3. The custom domain `news.xomtra.com` is created by the first deployment (`routes`
