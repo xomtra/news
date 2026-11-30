@@ -24,6 +24,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import newslib as n  # noqa: E402
 
+# The only git identity a news commit may carry: the repository is public (docs/keys.md §3).
+IDENTITY = ("xomtra", "support@xomtra.com")
+
 # Folders that sync to a cloud: a private key must not live there (docs/keys.md).
 SYNCED = ("Library/Mobile Documents", "Library/CloudStorage", "Dropbox", "OneDrive", "Google Drive")
 
@@ -50,6 +53,22 @@ def earlier() -> tuple[int, bool]:
     if shown.returncode == 0:
         found.append(parse_earlier(shown.stdout))
     return max(s for s, _ in found), any(r for _, r in found)
+
+
+def check_identity() -> None:
+    """Refuse before signing when the commit would carry a personal name or host."""
+    found = tuple(
+        subprocess.run(
+            ["git", "-C", str(n.ROOT), "config", key], capture_output=True, text=True
+        ).stdout.strip()
+        for key in ("user.name", "user.email")
+    )
+    if found != IDENTITY:
+        raise n.NewsError(
+            f"git identity is {found[0] or '-'} <{found[1] or '-'}>, expected "
+            f"{IDENTITY[0]} <{IDENTITY[1]}>: run in this clone "
+            f'git config user.name "{IDENTITY[0]}" && git config user.email "{IDENTITY[1]}"'
+        )
 
 
 def check_seckey(path: Path) -> None:
@@ -86,6 +105,7 @@ def main() -> int:
         raise n.NewsError("only k2 may revoke k1")
     if not shutil.which("minisign"):
         raise n.NewsError("minisign is not installed (brew install minisign)")
+    check_identity()
     seckey = args.seckey or Path(f"~/.minisign/xomtra-news-{args.key}.key")
     check_seckey(seckey)
 
