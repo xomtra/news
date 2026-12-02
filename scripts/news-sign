@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import newslib as n  # noqa: E402
 
 # The only git identity a news commit may carry: the repository is public (docs/keys.md §3).
-IDENTITY = ("xomtra", "support@xomtra.com")
+IDENTITY = ("xomtra", "dev@xomtra.com")
 
 # Folders that sync to a cloud: a private key must not live there (docs/keys.md).
 SYNCED = ("Library/Mobile Documents", "Library/CloudStorage", "Dropbox", "OneDrive", "Google Drive")
