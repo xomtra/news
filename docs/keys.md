@@ -44,7 +44,7 @@ a personal name or the host name of the signing machine. Set it once in this clo
 
 ```sh
 git config user.name "xomtra"
-git config user.email "support@xomtra.com"
+git config user.email "dev@xomtra.com"
 ```
 
 When merging, delete any `Co-authored-by:` line from the squash commit message.
