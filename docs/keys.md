@@ -70,9 +70,18 @@ lines, then approve the `production` deployment and check
 `curl -sI https://news.xomtra.com/v1/feed.json` returns 200. Delete the
 `news-<date>` branch.
 
-Once a week also check that the daily roll-up runs (its logs are off):
-`npx wrangler d1 execute xomtra-news --remote --command "SELECT max(day) FROM daily"`
-must show yesterday. A gap is caught up by the next run for up to 30 days.
+Once a week also check that the daily roll-up runs (its logs are off). Run it outside
+this clone: inside it, wrangler reads `wrangler.jsonc`, whose D1 id is only a
+placeholder that the deploy workflow replaces, and fails with code 7404.
+
+```sh
+cd ~ && npx wrangler d1 execute xomtra-news --remote --command "SELECT max(day) FROM daily"
+```
+
+It must show yesterday. A gap is caught up by the next run for up to 30 days. An empty
+table usually means the Worker secrets are missing (docs/worker.md, one-time setup,
+step 2). Afterwards run `npx wrangler logout`: the login token of wrangler can turn
+logs back on or run `wrangler tail` (docs/worker.md, Logs).
 
 ## 4. `k1` lost or leaked
 

@@ -63,8 +63,13 @@ only in the `production` environment, which needs the maintainer's approval.
    Engine for the account once (Workers & Pages → Analytics Engine → Enable), or
    `wrangler deploy` fails with code 10089; the dataset itself is created by the first
    data point.
-2. Create an API token with **Account Analytics: Read** only and set the Worker secrets:
-   `npx wrangler secret put CF_ACCOUNT_ID` and `npx wrangler secret put WAE_API_TOKEN`.
+2. Create an API token with **Account Analytics: Read** only and set the Worker secrets
+   (after the first deployment, from any directory):
+   `npx wrangler secret put CF_ACCOUNT_ID --name xomtra-news` and
+   `npx wrangler secret put WAE_API_TOKEN --name xomtra-news`.
+   Check with `npx wrangler secret list --name xomtra-news`: both names must be listed.
+   Without them the daily roll-up fails silently and `daily` stays empty; data in
+   Analytics Engine is not lost and the next run catches up for up to 30 days.
 3. The custom domain `news.xomtra.com` is created by the first deployment (`routes`
    with `custom_domain: true`); the zone `xomtra.com` must be in the same account.
 
